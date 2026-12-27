@@ -5,7 +5,7 @@ import { queueSale, isNetworkError, localQuote, newClientId, useOffline } from '
 import { useAuth } from '../auth.jsx';
 import { useApi, useDebounced, Spinner, ErrorBox, Modal, Field, Badge, Empty } from '../components/UI.jsx';
 import { ugx, num, phone as fmtPhone, todayEAT, PAYMENT_LABELS } from '../format.js';
-import { PatientForm } from './Patients.jsx';
+import { PatientForm, ClinicalBadges } from './Patients.jsx';
 
 function PatientPicker({ patient, setPatient }) {
   const [q, setQ] = useState('');
@@ -19,6 +19,7 @@ function PatientPicker({ patient, setPatient }) {
         <div>
           <strong>{patient.name}</strong>
           <div className="small muted">{fmtPhone(patient.phone)}{patient.programs ? ` · ${patient.programs}` : ''}</div>
+          <div style={{ marginTop: 4 }}><ClinicalBadges patient={patient} compact /></div>
         </div>
         <button className="btn sm ghost" onClick={() => setPatient(null)}>Change</button>
       </div>
@@ -35,7 +36,7 @@ function PatientPicker({ patient, setPatient }) {
           {results.data.length === 0 ? <div className="empty small">No match. <button className="btn sm ghost" onClick={() => setCreating(true)}>Register “{q}”</button></div> :
             results.data.slice(0, 8).map((p) => (
               <button key={p.id} className="btn ghost block" style={{ justifyContent: 'space-between', borderRadius: 0, color: 'var(--text)' }} onClick={() => { setPatient(p); setQ(''); }}>
-                <span>{p.name}</span><span className="small muted">{fmtPhone(p.phone)} {p.programs && <Badge tone="green">{p.programs}</Badge>}</span>
+                <span>{p.name} {p.allergies && <Badge tone="red">⚠ allergy</Badge>}</span><span className="small muted">{fmtPhone(p.phone)} {p.programs && <Badge tone="green">{p.programs}</Badge>}</span>
               </button>
             ))}
         </div>
@@ -120,6 +121,7 @@ export default function POS() {
   const [scanning, setScanning] = useState(false);
   const [savedOffline, setSavedOffline] = useState(null);
   const [scanMsg, setScanMsg] = useState(null);
+  const [safetyAck, setSafetyAck] = useState(false);
   const shift = useApi('/cash/current', [activePharmacy]);
   const { online, pending } = useOffline();
 
@@ -153,6 +155,7 @@ export default function POS() {
     // Drop the old quote immediately; only the response for the current basket may set a new one.
     setQuote(null);
     setQuoteErr(null);
+    setSafetyAck(false);
     if (!cart.length) return;
     let current = true;
     const t = setTimeout(() => {
@@ -188,10 +191,12 @@ export default function POS() {
   const needsTest = hasAntimalarial && !cart.some((c) => /malaria rapid/i.test(c.name));
   const advice = cart.filter((c) => c.counselling);
   const rxMissing = needsRx && (!rx.prescriber_name.trim() || !rx.rx_date);
+  const warnings = quote?.warnings || [];
+  const safetyMissing = warnings.length > 0 && !safetyAck;
 
   const reset = () => {
     setCart([]); setPatient(null); setProgramId(''); setProgramTouched(false); setDiscount('');
-    setRef(''); setTendered(''); setRx(blankRx()); setMalariaTest(''); setError(null);
+    setRef(''); setTendered(''); setRx(blankRx()); setMalariaTest(''); setError(null); setSafetyAck(false);
   };
 
   const onScan = (code) => {
@@ -211,6 +216,7 @@ export default function POS() {
       amount_tendered: method === 'cash' && tendered ? Number(tendered) : undefined,
       prescription: needsRx ? rx : undefined,
       malaria_test: needsTest ? malariaTest : undefined,
+      safety_ack: warnings.length ? safetyAck : undefined,
     };
     try {
       const sale = await api.post('/sales', payload);
@@ -312,6 +318,17 @@ export default function POS() {
             );
           })}
 
+          {warnings.length > 0 && (
+            <div className="alert error" style={{ marginTop: 12 }}>
+              <strong>Patient safety check</strong>
+              <ul style={{ margin: '6px 0 8px', paddingLeft: 18 }}>{warnings.map((w, i) => <li key={i}>{w.text}</li>)}</ul>
+              <label className="field inline small" style={{ color: 'var(--danger)' }}>
+                <input type="checkbox" checked={safetyAck} onChange={(e) => setSafetyAck(e.target.checked)} />
+                I have checked with the patient / prescriber and it is safe to dispense
+              </label>
+            </div>
+          )}
+
           {advice.length > 0 && (
             <div className="alert info small" style={{ marginTop: 12 }}>
               <strong>Tell the patient:</strong>
@@ -387,8 +404,8 @@ export default function POS() {
                 </div>
               )}
               <ErrorBox error={error} />
-              <button className="btn lg block" style={{ marginTop: 14 }} disabled={busy || !quote || !!quoteErr || (isMomo && total > 0 && !ref) || (change != null && change < 0) || rxMissing || (needsTest && !malariaTest)} onClick={checkout}>
-                {busy ? 'Saving…' : !quote && !quoteErr ? 'Checking prices…' : rxMissing ? 'Enter prescription details' : needsTest && !malariaTest ? 'Answer the malaria test question' : total === 0 ? 'Complete (fully subsidised)' : `Charge ${ugx(total)}`}
+              <button className="btn lg block" style={{ marginTop: 14 }} disabled={busy || !quote || !!quoteErr || (isMomo && total > 0 && !ref) || (change != null && change < 0) || rxMissing || (needsTest && !malariaTest) || safetyMissing} onClick={checkout}>
+                {busy ? 'Saving…' : !quote && !quoteErr ? 'Checking prices…' : safetyMissing ? 'Confirm the safety check' : rxMissing ? 'Enter prescription details' : needsTest && !malariaTest ? 'Answer the malaria test question' : total === 0 ? 'Complete (fully subsidised)' : `Charge ${ugx(total)}`}
               </button>
             </>
           )}

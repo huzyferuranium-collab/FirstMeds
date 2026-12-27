@@ -1,6 +1,6 @@
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
-import { useForm, Field, ErrorBox } from '../components/UI.jsx';
+import { useForm, Field, ErrorBox, useApi } from '../components/UI.jsx';
 import Logo from '../components/Logo.jsx';
 
 const DEMO = [
@@ -15,6 +15,7 @@ export default function Login() {
   const nav = useNavigate();
   const loc = useLocation();
   const f = useForm({ email: '', password: '' });
+  const config = useApi('/public/config');
   if (user) return <Navigate to={loc.state?.from || '/app'} replace />;
   const go = f.submit(async (v) => { await login(v.email.trim(), v.password); nav(loc.state?.from || '/app', { replace: true }); });
 
@@ -39,7 +40,7 @@ export default function Login() {
           <Field label="Email"><input type="email" autoComplete="username" required value={f.values.email} onChange={f.set('email')} /></Field>
           <Field label="Password"><input type="password" autoComplete="current-password" required value={f.values.password} onChange={f.set('password')} /></Field>
           <button className="btn lg block" disabled={f.busy}>{f.busy ? 'Signing in…' : 'Sign in'}</button>
-          {(import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_LOGINS === '1') && (
+          {(import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_LOGINS === '1' || config.data?.demo) && (
             <div className="alert info small">
               <strong>Demo accounts</strong> (password <code>demo1234</code>):
               <div className="row" style={{ marginTop: 8 }}>

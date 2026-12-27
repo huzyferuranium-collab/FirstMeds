@@ -136,6 +136,10 @@ const PHARMACIES = [
 const FIRST = ['Sarah', 'Grace', 'Joseph', 'Moses', 'Esther', 'Peter', 'Ruth', 'Brian', 'Patience', 'Ivan', 'Agnes', 'Denis', 'Florence',
   'Samuel', 'Mercy', 'Isaac', 'Juliet', 'Ronald', 'Doreen', 'Emmanuel', 'Annet', 'Robert', 'Prossy', 'Fred', 'Harriet', 'Allan',
   'Winnie', 'Godfrey', 'Sylvia', 'Martin', 'Josephine', 'Paul', 'Rebecca', 'Hassan', 'Aisha', 'Brenda', 'Julius', 'Lydia'];
+const FEMALE = ['Sarah', 'Grace', 'Esther', 'Ruth', 'Patience', 'Agnes', 'Florence', 'Mercy', 'Juliet', 'Doreen', 'Annet', 'Prossy', 'Harriet',
+  'Winnie', 'Sylvia', 'Josephine', 'Rebecca', 'Aisha', 'Brenda', 'Lydia', 'Shamim', 'Immaculate', 'Joan', 'Scovia', 'Betty'];
+const MALE = ['Joseph', 'Moses', 'Peter', 'Brian', 'Ivan', 'Denis', 'Samuel', 'Isaac', 'Ronald', 'Emmanuel', 'Robert', 'Fred', 'Allan',
+  'Godfrey', 'Martin', 'Paul', 'Hassan', 'Julius', 'Geoffrey', 'Charles', 'Daniel', 'Richard', 'Simon', 'Hakim', 'Patrick'];
 const LAST = ['Nakato', 'Okello', 'Mugisha', 'Namubiru', 'Opio', 'Atim', 'Byaruhanga', 'Nansubuga', 'Kato', 'Akello', 'Tumusiime',
   'Nalwoga', 'Ssempala', 'Mukasa', 'Auma', 'Kiggundu', 'Asiimwe', 'Namazzi', 'Odongo', 'Ninsiima', 'Lubega', 'Apio', 'Wasswa',
   'Babirye', 'Ojok', 'Nabirye', 'Tumwine', 'Achan', 'Kintu', 'Nakimuli'];
@@ -307,7 +311,7 @@ export function seed(db, { demo = true, days = 90, adminEmail = 'admin@firstmeds
         const { id } = db.run(
           `INSERT INTO patients (pharmacy_id, name, phone, sex, dob, district, created_at, allergies, conditions, due_date, weight_kg, next_of_kin, next_of_kin_phone, notes)
            VALUES (?,?,?,?,?,?, datetime('now', ?),?,?,?,?,?,?,?)`,
-          ph.id, `${pick(FIRST)} ${pick(LAST)}`, phone, sex, dob, district, `-${between(days, days + 30)} days`,
+          ph.id, `${pick(sex === 'F' ? FEMALE : MALE)} ${pick(LAST)}`, phone, sex, dob, district, `-${between(days, days + 30)} days`,
           pt.allergies.join(', ') || null, pt.conditions.join(', ') || null, due, weight, age >= 16 ? kin : `${kin} (parent)`, kinPhone, note,
         );
         pt.id = id;
