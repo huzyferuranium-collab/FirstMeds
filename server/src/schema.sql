@@ -364,3 +364,21 @@ CREATE TABLE IF NOT EXISTS momo_statement_lines (
   imported_at     TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (pharmacy_id, provider, reference)
 );
+
+-- ===================== v3: clinical patient records =====================
+-- Vital signs and simple test results recorded at the pharmacy (chronic care, antenatal follow-up).
+CREATE TABLE IF NOT EXISTS patient_vitals (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  patient_id      INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  pharmacy_id     INTEGER NOT NULL REFERENCES pharmacies(id),
+  bp_systolic     INTEGER,
+  bp_diastolic    INTEGER,
+  glucose_mmol    REAL,             -- random blood glucose, mmol/L
+  weight_kg       REAL,
+  temperature_c   REAL,
+  malaria_rdt     TEXT CHECK (malaria_rdt IN ('positive','negative') OR malaria_rdt IS NULL),
+  notes           TEXT,
+  recorded_by     INTEGER REFERENCES users(id),
+  recorded_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_vitals_patient ON patient_vitals(patient_id, recorded_at);

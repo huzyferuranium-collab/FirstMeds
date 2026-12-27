@@ -1,4 +1,5 @@
 import { fiscalise } from './efris.js';
+import { safetyWarnings } from './safety.js';
 import { bad, conflict, notFound, forbidden, today, EAT, PAYMENT_METHODS } from '../util.js';
 
 /** Effective selling price of a product at a pharmacy. */
@@ -53,7 +54,7 @@ export function quoteSale(db, pharmacyId, body) {
   const lines = [...merged.values()].map((it) => {
     const p = priceFor(db, pharmacyId, it.product_id);
     if (!p.active) throw bad(`${p.name} is no longer sold`);
-    const meta = db.get('SELECT category, requires_prescription, antibiotic, nda_status, counselling FROM products WHERE id = ?', it.product_id);
+    const meta = db.get('SELECT category, requires_prescription, antibiotic, nda_status, counselling, generic_name, form FROM products WHERE id = ?', it.product_id);
     if (meta.nda_status === 'suspended') throw bad(`${p.name} has been suspended (quality alert). Do not sell it.`);
     if (pharmacy.type === 'drug_shop' && meta.requires_prescription) {
       throw forbidden(`${p.name} is prescription-only. Drug shops are not licensed to sell it.`);
@@ -61,7 +62,7 @@ export function quoteSale(db, pharmacyId, body) {
     return {
       ...it, name: p.name, unit_price: p.unit_price, line_total: p.unit_price * it.quantity,
       category: meta.category, requires_prescription: !!meta.requires_prescription, antibiotic: !!meta.antibiotic,
-      counselling: meta.counselling || null,
+      counselling: meta.counselling || null, generic_name: meta.generic_name, form: meta.form,
     };
   });
   const needs_prescription = lines.some((l) => l.requires_prescription);
@@ -72,10 +73,11 @@ export function quoteSale(db, pharmacyId, body) {
   let program = null;
   let eligible = new Set();
   const patientId = body.patient_id ? Number(body.patient_id) : null;
+  let patient = null;
   if (patientId) {
-    const pt = db.get('SELECT id, pharmacy_id FROM patients WHERE id = ?', patientId);
-    if (!pt) throw notFound('Patient');
-    if (pt.pharmacy_id !== pharmacyId) throw forbidden('Patient is registered at another pharmacy');
+    patient = db.get('SELECT id, pharmacy_id, dob, allergies, conditions FROM patients WHERE id = ?', patientId);
+    if (!patient) throw notFound('Patient');
+    if (patient.pharmacy_id !== pharmacyId) throw forbidden('Patient is registered at another pharmacy');
   }
   if (body.program_id) {
     program = db.get('SELECT * FROM programs WHERE id = ?', Number(body.program_id));
@@ -102,6 +104,7 @@ export function quoteSale(db, pharmacyId, body) {
   return {
     lines, program, patient_id: patientId, subtotal, subsidy_total, discount_total, total, pharmacy,
     needs_prescription, needs_malaria_test, malaria_tested_here: hasAntimalarial && hasMalariaTest,
+    warnings: safetyWarnings(patient, lines),
     counselling: lines.filter((l) => l.counselling).map((l) => ({ product_id: l.product_id, name: l.name, text: l.counselling })),
   };
 }
@@ -179,6 +182,10 @@ export function createSale(db, { pharmacyId, user, body, createdAt = null }) {
     const eatDay = createdAt ? new Date(Date.parse(`${createdAt.replace(' ', 'T')}Z`) + 3 * 3600e3).toISOString().slice(0, 10) : today();
     const asOf = eatDay;
     const rx = q.needs_prescription ? checkPrescription(body.prescription, asOf) : null;
+    // Allergy / pregnancy / age warnings must be reviewed by the pharmacist before the sale goes through.
+    if (q.warnings.length && !body.safety_ack) {
+      throw bad(`Safety check: ${q.warnings.map((w) => w.text).join(' ')}`, { code: 'SAFETY_CHECK', warnings: q.warnings });
+    }
     let malariaTest = null;
     if (q.malaria_tested_here) malariaTest = 'tested_here';
     else if (q.needs_malaria_test) {
@@ -214,11 +221,12 @@ export function createSale(db, { pharmacyId, user, body, createdAt = null }) {
     const shift = db.get("SELECT id FROM shifts WHERE pharmacy_id = ? AND user_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1", pharmacyId, user.id);
     const sale = db.run(
       `INSERT INTO sales (pharmacy_id, user_id, patient_id, program_id, receipt_no, subtotal, discount_total, subsidy_total, total,
-                          payment_method, payment_ref, amount_tendered, created_at, client_id, offline, shift_id, malaria_test)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?, COALESCE(?, datetime('now')),?,?,?,?)`,
+                          payment_method, payment_ref, amount_tendered, created_at, client_id, offline, shift_id, malaria_test, safety_override)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?, COALESCE(?, datetime('now')),?,?,?,?,?)`,
       pharmacyId, user.id, q.patient_id, q.program?.id ?? null, receipt_no, q.subtotal, q.discount_total, q.subsidy_total, q.total,
       method, body.payment_ref ? String(body.payment_ref).slice(0, 64) : null, tendered, createdAt,
       clientId, body.offline_created_at ? 1 : 0, shift?.id ?? null, malariaTest,
+      q.warnings.length ? q.warnings.map((w) => w.text).join(' | ').slice(0, 1000) : null,
     );
     if (rx) {
       db.run(

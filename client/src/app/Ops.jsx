@@ -397,8 +397,33 @@ export function FacilityForm({ pharmacy, onSaved, adminMode }) {
   );
 }
 
+function DemoReset() {
+  const config = useApi('/public/config');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [err, setErr] = useState(null);
+  if (!config.data?.demo) return null;
+  const run = async () => {
+    setBusy(true); setErr(null);
+    try { setResult(await api.post('/admin/demo/reset', { confirm: 'RESET' }, { scoped: false })); setConfirm(''); } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <h3>Demo data</h3>
+      <p className="small muted">Before a presentation, reload fresh demo data dated around today: 10 facilities, about 500 patients with clinical records, 90 days of sales, supplier orders, till shifts and quality alerts. Everything added since the last reset is deleted.</p>
+      <ErrorBox error={err} />
+      {result && <div className="alert success" style={{ marginBottom: 10 }}>Demo refreshed in {result.seconds}s: {result.facilities} facilities, {result.patients} patients, {result.sales.toLocaleString('en-UG')} sales, {result.vitals} vitals readings. Demo logins use the password <code>demo1234</code>.</div>}
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <Field label='Type RESET to confirm'><input value={confirm} onChange={(e) => setConfirm(e.target.value)} style={{ width: 160 }} /></Field>
+        <button className="btn danger" disabled={busy || confirm !== 'RESET'} onClick={run}>{busy ? 'Refreshing…' : 'Reset demo data'}</button>
+      </div>
+    </div>
+  );
+}
+
 export function Settings() {
-  const { user, setUser, activePharmacy, can } = useAuth();
+  const { user, setUser, activePharmacy, can, isAdmin } = useAuth();
   const ph = useApi(activePharmacy && can('admin', 'owner') ? `/admin/pharmacies/${activePharmacy}` : null, [activePharmacy]);
   const [saved, setSaved] = useState(null);
   const pw = useForm({ current_password: '', new_password: '', confirm: '' });
@@ -423,6 +448,7 @@ export function Settings() {
             <div className="form-actions"><button className="btn" disabled={pw.busy}>Update password</button></div>
           </form>
         </div>
+        {isAdmin && <DemoReset />}
         {ph.data && (
           <div className="card">
             <h3>Facility profile</h3>

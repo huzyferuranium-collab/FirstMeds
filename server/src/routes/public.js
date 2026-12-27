@@ -7,6 +7,7 @@ export default function publicRoutes(db) {
   const formLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: process.env.NODE_ENV === 'test' ? 1000 : 10, standardHeaders: true, legacyHeaders: false });
 
   r.get('/districts', (_req, res) => res.json(UGANDA_DISTRICTS));
+  r.get('/config', (_req, res) => res.json({ demo: process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO === '1' }));
 
   // Live network numbers for the website.
   r.get('/stats', (_req, res) => {

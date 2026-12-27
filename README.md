@@ -37,20 +37,23 @@ npm run build     # production build of the web client
 npm start         # serve API + built client on :4000
 ```
 
-## Presenting FirstMeds to pharmacies (demo script, ~10 minutes)
+## Presenting FirstMeds to pharmacies (demo script, ~12 minutes)
 
 Open the site, then go to `/app/login` and use the demo accounts (password `demo1234`).
+
+**Before each presentation, refresh the demo:** sign in as `admin@firstmeds.ug` → *Settings* → *Demo data*, type `RESET` and press *Reset demo data*. This reloads everything with dates around today in about 3 seconds. It works on any deployment started with `SEED_DEMO=1`.
 
 1. **Website → "Why FirstMeds"** (`/why-firstmeds`): the 10 problems pharmacies face and how each is solved. Start here.
 2. **Sign in as `owner1@demo.firstmeds.ug` → Health check**: one score across 11 areas, with what to fix next. Each card opens the screen that fixes it.
 3. **New sale**: add *Amoxicillin* and *Artemether-Lumefantrine*. Show the dispensing advice, the malaria-test question and the prescription details the app requires. Pay with MTN MoMo and show the receipt (prescriber, EFRIS number, batch and expiry).
-4. **Offline**: switch the phone to airplane mode and make a sale. It is saved on the device, then syncs when you reconnect (*Cash & payments → Offline sales*).
-5. **Cash & payments**: the till cash-up, the shift history with shortages, and the *Mobile money check* ("Fill with demo statement" → *Match payments*).
-6. **Purchasing**: reorder suggestions → *Create purchase orders* → open one (WhatsApp it to the supplier, receive with batch and expiry). Then show *Compare prices* and *Supplier balances*.
-7. **Medicine safety**: verify *Artemether* batch `AL2409-117X`. It is flagged as suspected fake and quarantined at 3 facilities. Show *Report a problem*.
-8. **Prescriptions**: the register to show an NDA inspector, and the "test before treat" rate.
-9. **Sign in as `owner2@demo.firstmeds.ug`** (a drug shop): search *Amoxicillin*. It is not available, because drug shops can't sell prescription-only medicines.
-10. **Sign in as `admin@firstmeds.ug`**: the network overview, quality alerts across all facilities, suppliers and claims.
+4. **Patients**: open a hypertension patient. Show the blood-pressure trend coming down on treatment, the current medicines with refill dates, the on-time refill rate, and *Record vitals* (try 186/112 to see the referral warning). Then start a sale for a patient with a penicillin allergy and add Amoxicillin: the till stops and asks the pharmacist to confirm.
+5. **Offline**: switch the phone to airplane mode and make a sale. It is saved on the device, then syncs when you reconnect (*Cash & payments → Offline sales*).
+6. **Cash & payments**: the till cash-up, the shift history with shortages, and the *Mobile money check* ("Fill with demo statement" → *Match payments*).
+7. **Purchasing**: reorder suggestions → *Create purchase orders* → open one (WhatsApp it to the supplier, receive with batch and expiry). Then show *Compare prices* and *Supplier balances*.
+8. **Medicine safety**: verify *Artemether* batch `AL2409-117X`. It is flagged as suspected fake and quarantined at 3 facilities. Show *Report a problem*.
+9. **Prescriptions**: the register to show an NDA inspector, and the "test before treat" rate.
+10. **Sign in as `owner2@demo.firstmeds.ug`** (a drug shop): search *Amoxicillin*. It is not available, because drug shops can't sell prescription-only medicines.
+11. **Sign in as `admin@firstmeds.ug`**: the network overview, quality alerts across all facilities, suppliers and claims.
 
 ## Features
 
@@ -78,6 +81,12 @@ Open the site, then go to `/app/login` and use the demo accounts (password `demo
 **Reports**
 - Facility dashboard: revenue, margin, average basket, subsidies, daily chart, top medicines, payment mix and busiest hours. Sales lines export to CSV.
 - HQ network view: revenue by district, a league table of facilities, programme reach, and stock-outs of essential medicines.
+
+**Patient records**
+- A clinical profile for each patient: allergies, chronic conditions, pregnancy with expected delivery date, weight, next of kin and notes.
+- Vitals log (blood pressure, blood glucose, weight, temperature, malaria test result) with a blood-pressure trend chart and referral warnings for dangerous readings.
+- Current medicines with run-out dates, and how often the patient refills on time.
+- Safety checks at the till: allergy, pregnancy and age warnings must be confirmed by the pharmacist before the sale goes through, and the override is recorded on the sale.
 
 **Medicine safety (fake and substandard medicines)**
 - Verify a medicine by barcode or name plus batch number. The app checks its registration status and any open quality alerts.

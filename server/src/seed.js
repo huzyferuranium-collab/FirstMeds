@@ -136,6 +136,10 @@ const PHARMACIES = [
 const FIRST = ['Sarah', 'Grace', 'Joseph', 'Moses', 'Esther', 'Peter', 'Ruth', 'Brian', 'Patience', 'Ivan', 'Agnes', 'Denis', 'Florence',
   'Samuel', 'Mercy', 'Isaac', 'Juliet', 'Ronald', 'Doreen', 'Emmanuel', 'Annet', 'Robert', 'Prossy', 'Fred', 'Harriet', 'Allan',
   'Winnie', 'Godfrey', 'Sylvia', 'Martin', 'Josephine', 'Paul', 'Rebecca', 'Hassan', 'Aisha', 'Brenda', 'Julius', 'Lydia'];
+const FEMALE = ['Sarah', 'Grace', 'Esther', 'Ruth', 'Patience', 'Agnes', 'Florence', 'Mercy', 'Juliet', 'Doreen', 'Annet', 'Prossy', 'Harriet',
+  'Winnie', 'Sylvia', 'Josephine', 'Rebecca', 'Aisha', 'Brenda', 'Lydia', 'Shamim', 'Immaculate', 'Joan', 'Scovia', 'Betty'];
+const MALE = ['Joseph', 'Moses', 'Peter', 'Brian', 'Ivan', 'Denis', 'Samuel', 'Isaac', 'Ronald', 'Emmanuel', 'Robert', 'Fred', 'Allan',
+  'Godfrey', 'Martin', 'Paul', 'Hassan', 'Julius', 'Geoffrey', 'Charles', 'Daniel', 'Richard', 'Simon', 'Hakim', 'Patrick'];
 const LAST = ['Nakato', 'Okello', 'Mugisha', 'Namubiru', 'Opio', 'Atim', 'Byaruhanga', 'Nansubuga', 'Kato', 'Akello', 'Tumusiime',
   'Nalwoga', 'Ssempala', 'Mukasa', 'Auma', 'Kiggundu', 'Asiimwe', 'Namazzi', 'Odongo', 'Ninsiima', 'Lubega', 'Apio', 'Wasswa',
   'Babirye', 'Ojok', 'Nabirye', 'Tumwine', 'Achan', 'Kintu', 'Nakimuli'];
@@ -282,17 +286,62 @@ export function seed(db, { demo = true, days = 90, adminEmail = 'admin@firstmeds
         const sex = rand() < 0.6 ? 'F' : 'M';
         const dob = addDays(today(), -between(365 * 1, 365 * 75));
         const phone = rand() < 0.85 ? `+256${pick(['77', '78', '76', '70', '75', '74'])}${String(between(1000000, 9999999))}` : null;
-        const { id } = db.run(
-          "INSERT INTO patients (pharmacy_id, name, phone, sex, dob, district, created_at) VALUES (?,?,?,?,?,?, datetime('now', ?))",
-          ph.id, `${pick(FIRST)} ${pick(LAST)}`, phone, sex, dob, district, `-${between(days, days + 30)} days`,
-        );
         const age = (Date.now() - Date.parse(dob)) / (365.25 * 864e5);
-        const pt = { id, sex, age, programs: [] };
+        const pt = { id: null, sex, age, programs: [], allergies: [], conditions: [] };
         if (age > 35 && rand() < 0.45) pt.programs.push('HEART');
         if (sex === 'F' && age > 18 && age < 40 && rand() < 0.3) pt.programs.push('MAMA');
+        // Clinical profile consistent with the programmes the patient is in.
+        if (pt.programs.includes('HEART')) {
+          const r = rand();
+          if (r < 0.55) pt.conditions.push('Hypertension'); else if (r < 0.8) pt.conditions.push('Diabetes'); else pt.conditions.push('Hypertension', 'Diabetes');
+        }
+        let due = null;
+        if (pt.programs.includes('MAMA')) { pt.conditions.push('Pregnant'); due = addDays(today(), between(20, 250)); }
+        if (rand() < 0.04) pt.conditions.push('Asthma');
+        if (age > 50 && rand() < 0.08) pt.conditions.push('Arthritis');
+        const ar = rand();
+        if (ar < 0.07) pt.allergies.push('Penicillin'); else if (ar < 0.1) pt.allergies.push('Sulfa'); else if (ar < 0.11) pt.allergies.push('NSAIDs');
+        const weight = age < 1 ? 5 + Math.round(rand() * 40) / 10
+          : age < 13 ? Math.round((8 + age * 2.6 + rand() * 4) * 10) / 10
+          : Math.round((sex === 'F' ? 52 : 60) + rand() * 30);
+        const kin = `${pick(FIRST)} ${pick(LAST)}`;
+        const kinPhone = `+256${pick(['77', '78', '70', '75'])}${String(between(1000000, 9999999))}`;
+        const note = rand() < 0.12 ? pick(['Prefers Luganda.', 'Lives far from the pharmacy — give a 2-month supply when possible.', 'Hard of hearing; explain doses slowly.',
+          'Pays with MTN MoMo; send SMS reminders.', 'Referred from the health centre for BP monitoring.']) : null;
+        const { id } = db.run(
+          `INSERT INTO patients (pharmacy_id, name, phone, sex, dob, district, created_at, allergies, conditions, due_date, weight_kg, next_of_kin, next_of_kin_phone, notes)
+           VALUES (?,?,?,?,?,?, datetime('now', ?),?,?,?,?,?,?,?)`,
+          ph.id, `${pick(sex === 'F' ? FEMALE : MALE)} ${pick(LAST)}`, phone, sex, dob, district, `-${between(days, days + 30)} days`,
+          pt.allergies.join(', ') || null, pt.conditions.join(', ') || null, due, weight, age >= 16 ? kin : `${kin} (parent)`, kinPhone, note,
+        );
+        pt.id = id;
         for (const code of pt.programs) {
           db.run("INSERT INTO enrollments (program_id, patient_id, enrolled_by, enrolled_at) VALUES (?,?,?, datetime('now', ?))",
             programBy[code].id, id, ph.staff[1], `-${between(days - 10, days + 20)} days`);
+        }
+        // Vitals history: monthly checks for chronic patients (improving on treatment), weight at antenatal visits.
+        const hyper = pt.conditions.includes('Hypertension');
+        const diab = pt.conditions.includes('Diabetes');
+        if (hyper || diab || due) {
+          const visits = between(3, 5);
+          const startSys = between(145, 178);
+          const startDia = between(92, 108);
+          const startGlu = 9 + rand() * 6;
+          for (let v = 0; v < visits; v++) {
+            const ago = Math.max(1, Math.round(((visits - 1 - v) * days) / Math.max(1, visits - 1)) + between(0, 3));
+            const k = v / Math.max(1, visits - 1); // 0 → 1 over time
+            const controlled = rand() < 0.7;
+            db.run(
+              `INSERT INTO patient_vitals (patient_id, pharmacy_id, bp_systolic, bp_diastolic, glucose_mmol, weight_kg, notes, recorded_by, recorded_at)
+               VALUES (?,?,?,?,?,?,?,?, datetime('now', 'start of day', ?, '+' || ? || ' hours'))`,
+              id, ph.id,
+              hyper || due ? Math.round(due ? between(105, 128) : startSys - k * (controlled ? 25 : 8) + between(-4, 4)) : null,
+              hyper || due ? Math.round(due ? between(65, 82) : startDia - k * (controlled ? 14 : 4) + between(-3, 3)) : null,
+              diab ? Math.round((startGlu - k * (controlled ? 3.5 : 1) + rand()) * 10) / 10 : null,
+              due ? Math.round((weight + k * 4) * 10) / 10 : null,
+              v === 0 && hyper ? 'Started on treatment' : null, ph.staff[1], `-${ago} days`, between(5, 14),
+            );
+          }
         }
         list.push(pt);
       }
@@ -311,8 +360,8 @@ export function seed(db, { demo = true, days = 90, adminEmail = 'admin@firstmeds
     { w: 5, items: [['Amoxicillin Suspension', 1], ['Paracetamol Syrup', 1]] },
     { w: 6, items: [['ORS + Zinc Co-pack', 1]], program: 'CHILD', child: true },
     { w: 4, items: [['Oral Rehydration Salts', 3], ['Zinc Sulphate Dispersible', 1]], program: 'CHILD', child: true },
-    { w: 10, items: [['Amlodipine', 3], ['Hydrochlorothiazide', 3]], program: 'HEART', chronic: true },
-    { w: 7, items: [['Metformin', 6], ['Blood Glucose Test Strip', 1]], program: 'HEART', chronic: true },
+    { w: 10, items: [['Amlodipine', 3], ['Hydrochlorothiazide', 3]], program: 'HEART', chronic: 'Hypertension' },
+    { w: 7, items: [['Metformin', 6], ['Blood Glucose Test Strip', 1]], program: 'HEART', chronic: 'Diabetes' },
     { w: 5, items: [['Ferrous + Folic Acid', 3]], program: 'MAMA', mama: true },
     { w: 2, items: [['Clean Delivery Kit', 1], ['Chlorhexidine Cord Gel', 1]], program: 'MAMA', mama: true },
     { w: 6, items: [['Male Condoms', 2]], program: 'FP' },
@@ -349,7 +398,7 @@ export function seed(db, { demo = true, days = 90, adminEmail = 'admin@firstmeds
           if (!items.length) continue;
           let patient = null;
           let program = null;
-          if (basket.chronic) patient = pick(pts.filter((p) => p.programs.includes('HEART')));
+          if (basket.chronic) patient = pick(pts.filter((p) => p.programs.includes('HEART') && p.conditions.includes(basket.chronic)));
           else if (basket.mama) patient = pick(pts.filter((p) => p.programs.includes('MAMA')));
           else if (rand() < (basket.program ? 0.8 : 0.3)) patient = pick(pts);
           if (basket.program && patient !== undefined) {
@@ -388,6 +437,7 @@ export function seed(db, { demo = true, days = 90, adminEmail = 'admin@firstmeds
             if (sale.total === 0) db.run("UPDATE sales SET payment_method = 'program', payment_ref = NULL WHERE id = ?", sale.id);
             count++;
           } catch (e) {
+            if (e.details?.code === 'SAFETY_CHECK') continue; // pharmacist would not dispense this to that patient
             if (e.status !== 409) throw e; // out of stock: skip, like a real lost sale
           }
         }

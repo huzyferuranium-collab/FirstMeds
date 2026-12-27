@@ -4,6 +4,29 @@ import { randomBytes } from 'node:crypto';
 import { allow } from '../auth.js';
 import { publicUser } from '../auth.js';
 import { str, bool, bad, notFound, forbidden, conflict, normalizePhone, UGANDA_DISTRICTS } from '../util.js';
+import { seed, DEMO_PASSWORD } from '../seed.js';
+
+/** Demo mode: development, tests, or a production deployment started with SEED_DEMO=1. */
+export const demoEnabled = () => process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO === '1';
+
+/** Wipe every table and load fresh demo data dated around today. */
+export function resetDemo(db) {
+  const tables = db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((t) => t.name);
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.tx(() => {
+      for (const t of tables) db.exec(`DELETE FROM "${t}"`);
+      db.exec('DELETE FROM sqlite_sequence');
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+  seed(db, {
+    demo: true, quiet: true,
+    adminEmail: process.env.ADMIN_EMAIL || 'admin@firstmeds.ug',
+    adminPassword: process.env.ADMIN_PASSWORD || DEMO_PASSWORD,
+  });
+}
 
 const tempPassword = () => `FM-${randomBytes(4).toString('hex')}`;
 const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_-]+/g, '-').slice(0, 80);
@@ -11,6 +34,20 @@ const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, ''
 export default function adminRoutes(db) {
   const r = Router();
   const admin = allow('admin');
+
+  /* ---------- Demo ---------- */
+  r.post('/demo/reset', admin, (req, res) => {
+    if (!demoEnabled()) throw forbidden('Demo reset is only available on demo deployments');
+    if (req.body?.confirm !== 'RESET') throw bad('Send confirm: "RESET" to wipe and reload the demo data');
+    const t0 = Date.now();
+    resetDemo(db);
+    const one = (sql) => db.get(sql).n;
+    res.json({
+      ok: true, seconds: Math.round((Date.now() - t0) / 100) / 10,
+      facilities: one('SELECT COUNT(*) n FROM pharmacies'), patients: one('SELECT COUNT(*) n FROM patients'),
+      sales: one('SELECT COUNT(*) n FROM sales'), vitals: one('SELECT COUNT(*) n FROM patient_vitals'),
+    });
+  });
 
   /* ---------- Pharmacies ---------- */
   const pharmacyFields = (b) => {
