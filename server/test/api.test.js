@@ -142,6 +142,8 @@ test('mobile money requires a transaction id', async () => {
 test('program subsidy needs enrollment and feeds claims', async () => {
   const heart = db.get("SELECT * FROM programs WHERE code = 'HEART'");
   const amlo = db.get("SELECT id FROM products WHERE name = 'Amlodipine'").id;
+  // Make sure there is stock regardless of what the demo data left on the shelf.
+  await call('POST', '/api/inventory/receive', { token: tokens.owner1, body: { product_id: amlo, quantity: 50, batch_no: 'T-AMLO', expiry_date: addDays(today(), 300) } });
   const pt = await call('POST', '/api/patients', { token: tokens.cashier1, body: { name: 'Test Patient', phone: '0772 999888', sex: 'F' } });
   assert.equal(pt.status, 201);
   assert.equal(pt.data.phone, '+256772999888');

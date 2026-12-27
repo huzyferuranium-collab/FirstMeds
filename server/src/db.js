@@ -71,6 +71,15 @@ const COLUMNS = [
   ['sales', 'efris_fdn', 'TEXT'],
   ['sales', 'efris_status', 'TEXT'],
   ['pharmacies', 'efris_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+  // v3: clinical patient profile
+  ['patients', 'allergies', 'TEXT'],            // comma-separated, e.g. "Penicillin, Sulfa"
+  ['patients', 'conditions', 'TEXT'],           // comma-separated, e.g. "Hypertension, Diabetes"
+  ['patients', 'due_date', 'TEXT'],             // expected delivery date if pregnant
+  ['patients', 'weight_kg', 'REAL'],
+  ['patients', 'next_of_kin', 'TEXT'],
+  ['patients', 'next_of_kin_phone', 'TEXT'],
+  ['patients', 'notes', 'TEXT'],
+  ['sales', 'safety_override', 'TEXT'],         // warnings the pharmacist reviewed and accepted
 ];
 
 function migrate(raw) {
